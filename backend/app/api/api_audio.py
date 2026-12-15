@@ -1,4 +1,6 @@
+from pathlib import Path
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from backend.app.database import get_db
@@ -39,3 +41,21 @@ async def upload_audio(
     await db.refresh(audio_record)
 
     return audio_record
+
+@router.get("/{audio_id}/stream")
+async def stream_audio(audio_id: str, db: AsyncSession = Depends(get_db)):
+    stmt = select(AudioFileModel).where(AudioFileModel.id == audio_id)
+    res = await db.execute(stmt)
+    audio = res.scalars().first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="音频文件不存在 (Audio record not found)")
+
+    audio_path = Path(audio.storage_path)
+    if not audio_path.is_file():
+        raise HTTPException(status_code=404, detail="磁盘音频文件不存在 (Audio file missing on disk)")
+
+    return FileResponse(
+        path=audio_path,
+        media_type=audio.mime_type or "audio/wav",
+        filename=audio.original_filename,
+    )

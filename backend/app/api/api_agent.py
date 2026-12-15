@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Body
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from typing import Dict, Any
 from backend.app.database import get_db
-from backend.app.models import SessionModel, TranscriptionModel, AgentTraceModel, WorkOrderModel
+from backend.app.models import SessionModel, TranscriptionModel, AgentTraceModel
 from backend.app.services.agent_service import agent_service
 from backend.app.services.masking_service import masking_service
 
@@ -18,6 +19,13 @@ async def run_agent_analysis(
     if not session_id:
         raise HTTPException(status_code=400, detail="缺少 session_id 参数")
 
+    # Verify session exists before querying transcriptions
+    sess_stmt = select(SessionModel).where(SessionModel.id == session_id)
+    sess_res = await db.execute(sess_stmt)
+    session = sess_res.scalars().first()
+    if not session:
+        raise HTTPException(status_code=404, detail="关联会话不存在 (Session not found)")
+
     # Get latest transcription
     stmt = (
         select(TranscriptionModel)
@@ -29,11 +37,14 @@ async def run_agent_analysis(
     if not transcription:
         raise HTTPException(status_code=400, detail="该会话尚无转写内容，无法进行分析 (No transcription found)")
 
-    # Use edited text if available, otherwise masked text
-    text_to_process = transcription.edited_text or transcription.masked_text
+    # Always use masked text (manual edits update masked_text in-place)
+    text_to_process = transcription.masked_text
 
     # Run Agent reasoning
     result = await agent_service.analyze_and_draft(text_to_process, session_id)
+
+    # Clear prior traces for this session to avoid duplicates on re-run
+    await db.execute(delete(AgentTraceModel).where(AgentTraceModel.session_id == session_id))
 
     # Persist traces to database
     for trace_item in result["traces"]:
@@ -48,11 +59,7 @@ async def run_agent_analysis(
         db.add(trace_record)
 
     # Update session status
-    sess_stmt = select(SessionModel).where(SessionModel.id == session_id)
-    sess_res = await db.execute(sess_stmt)
-    session = sess_res.scalars().first()
-    if session:
-        session.status = "pending_confirmation" if result["requires_human_confirm"] else "analyzed"
+    session.status = "pending_confirmation" if result["requires_human_confirm"] else "analyzed"
 
     await db.commit()
     return result

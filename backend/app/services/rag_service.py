@@ -1,7 +1,5 @@
 import json
-import math
-from typing import List, Dict, Any, Tuple
-from pathlib import Path
+from typing import List, Dict, Any
 from backend.app.config import BASE_DIR, settings
 
 class RAGService:

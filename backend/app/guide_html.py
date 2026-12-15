@@ -157,11 +157,11 @@ def generate_guide_html() -> str:
         <div class="space-y-3 pt-1">
           <div class="flex items-start space-x-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200/70 text-xs text-slate-700">
             <span class="font-bold text-slate-900 shrink-0" id="sec2-item1-lbl">格式要求:</span>
-            <span id="sec2-item1-val">支持标准通话录音格式 WAV、MP3、M4A、FLAC 等。推荐采样率 16kHz 及以上单/双声道。</span>
+            <span id="sec2-item1-val">支持标准通话录音格式 WAV、MP3、OGG、M4A、FLAC。推荐采样率 16kHz 及以上单/双声道。</span>
           </div>
           <div class="flex items-start space-x-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200/70 text-xs text-slate-700">
             <span class="font-bold text-slate-900 shrink-0" id="sec2-item2-lbl">容量限制:</span>
-            <span id="sec2-item2-val">单次录音文件推荐在 20MB 以内，通话时长建议在 15 分钟以内。超大音频建议进行分段上传。</span>
+            <span id="sec2-item2-val">单次录音文件限制在 50MB 以内，通话时长上限为 10 分钟。超大音频建议进行分段上传。</span>
           </div>
           <div class="flex items-start space-x-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200/70 text-xs text-slate-700">
             <span class="font-bold text-slate-900 shrink-0" id="sec2-item3-lbl">操作流程:</span>
@@ -184,7 +184,7 @@ def generate_guide_html() -> str:
             <thead class="bg-slate-100 text-slate-700 font-semibold">
               <tr>
                 <th class="p-3 border-b border-slate-200" id="sec3-th1">敏感数据类型</th>
-                <th class="p-3 border-b border-slate-200" id="sec3-th2">脱敏脱敏规则</th>
+                <th class="p-3 border-b border-slate-200" id="sec3-th2">脱敏规则</th>
                 <th class="p-3 border-b border-slate-200" id="sec3-th3">原始示例</th>
                 <th class="p-3 border-b border-slate-200" id="sec3-th4">合规脱敏呈现</th>
               </tr>
@@ -334,7 +334,7 @@ def generate_guide_html() -> str:
       <div class="flex items-center space-x-4">
         <a href="http://localhost:3000" class="hover:text-slate-800 transition" id="footer-wb">售后工作台</a>
         <a href="/docs" class="hover:text-slate-800 transition" id="footer-api">API 规范</a>
-        <a href="#doc-title" class="hover:text-slate-800 transition" id="footer-top">回到顶部 ↑</a>
+        <a href="#" onclick="window.scrollTo({top: 0, behavior: 'smooth'}); return false;" class="hover:text-slate-800 transition" id="footer-top">回到顶部 ↑</a>
       </div>
     </div>
   </footer>
@@ -374,9 +374,9 @@ def generate_guide_html() -> str:
         sec2_title: "录音导入与音频规范",
         sec2_p1: "录音文件是售后事实复核与争议判定的原始凭据。系统提供高可用音频上传网关，执行前端校验与服务端完整性验证。",
         sec2_item1_lbl: "格式要求:",
-        sec2_item1_val: "支持标准通话录音格式 WAV、MP3、M4A、FLAC 等。推荐采样率 16kHz 及以上单/双声道。",
+        sec2_item1_val: "支持标准通话录音格式 WAV、MP3、OGG、M4A、FLAC。推荐采样率 16kHz 及以上单/双声道。",
         sec2_item2_lbl: "容量限制:",
-        sec2_item2_val: "单次录音文件推荐在 20MB 以内，通话时长建议在 15 分钟以内。超大音频建议进行分段上传。",
+        sec2_item2_val: "单次录音文件限制在 50MB 以内，通话时长上限为 10 分钟。超大音频建议进行分段上传。",
         sec2_item3_lbl: "操作流程:",
         sec2_item3_val: "在控制台录音卡片点击上传或将文件直接拖入上传区域，系统即刻校验并生成文件大小、时长及音频播放组件，随后即可点击“生成速记”。",
         sec3_title: "隐私脱敏与速记规则",
@@ -455,9 +455,9 @@ def generate_guide_html() -> str:
         sec2_title: "Audio Import & Specifications",
         sec2_p1: "Call audio serves as the foundational evidence for service verification and dispute resolution. The platform provides secure upload gateways with client-side and server-side integrity checks.",
         sec2_item1_lbl: "Format:",
-        sec2_item1_val: "Standard call recording formats supported: WAV, MP3, M4A, FLAC. Recommended 16kHz or higher single/dual channel audio.",
+        sec2_item1_val: "Standard call recording formats supported: WAV, MP3, OGG, M4A, FLAC. Recommended 16kHz or higher single/dual channel audio.",
         sec2_item2_lbl: "File Size:",
-        sec2_item2_val: "Recommended under 20MB per recording, duration under 15 minutes. Large files should be split into segments.",
+        sec2_item2_val: "Maximum 50MB per recording and 10 minutes duration. Large files should be split into segments.",
         sec2_item3_lbl: "Procedure:",
         sec2_item3_val: "Click or drag audio files onto the upload card. The system validates file integrity, displays size/duration, and enables the audio player. Click 'Transcribe' to process.",
         sec3_title: "Privacy Masking & Notes",

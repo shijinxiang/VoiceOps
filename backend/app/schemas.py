@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -18,8 +18,7 @@ class SessionResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Audio Upload
 class AudioUploadResponse(BaseModel):
@@ -30,6 +29,9 @@ class AudioUploadResponse(BaseModel):
     duration_seconds: float
     mime_type: str
     audio_hash: Optional[str]
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 # Transcriptions
 class TranscriptionEditRequest(BaseModel):
@@ -48,8 +50,7 @@ class TranscriptionResponse(BaseModel):
     cer_score: Optional[float] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Orders
 class OrderResponse(BaseModel):
@@ -65,8 +66,7 @@ class OrderResponse(BaseModel):
     shipping_status: str
     warranty_expire_date: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Work Orders
 class WorkOrderConfirmRequest(BaseModel):
@@ -95,8 +95,7 @@ class WorkOrderResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Agent Traces
 class AgentTraceResponse(BaseModel):
@@ -109,8 +108,7 @@ class AgentTraceResponse(BaseModel):
     latency_ms: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # n8n Webhook Callback
 class N8nCallbackRequest(BaseModel):

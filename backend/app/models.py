@@ -1,11 +1,14 @@
 from sqlalchemy import Column, String, Integer, Float, Text, Boolean, DateTime, ForeignKey, JSON, Numeric
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 from backend.app.database import Base
 
 def gen_uuid():
     return str(uuid.uuid4())
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 class SessionModel(Base):
     __tablename__ = "sessions"
@@ -16,8 +19,8 @@ class SessionModel(Base):
     customer_phone_masked = Column(String(32), nullable=True)
     channel = Column(String(32), default="web_upload")
     status = Column(String(32), default="created")  # created, processing, pending_confirmation, completed, failed
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     audio_files = relationship("AudioFileModel", back_populates="session", cascade="all, delete-orphan")
     transcriptions = relationship("TranscriptionModel", back_populates="session", cascade="all, delete-orphan")
@@ -36,7 +39,7 @@ class AudioFileModel(Base):
     duration_seconds = Column(Float, default=0.0)
     mime_type = Column(String(64), default="audio/wav")
     audio_hash = Column(String(64), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
 
     session = relationship("SessionModel", back_populates="audio_files")
 
@@ -54,8 +57,8 @@ class TranscriptionModel(Base):
     asr_model = Column(String(64), default="Paraformer-large-zh")
     processing_time_ms = Column(Integer, default=0)
     cer_score = Column(Float, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     session = relationship("SessionModel", back_populates="transcriptions")
 
@@ -90,9 +93,9 @@ class WorkOrderModel(Base):
     policy_citation = Column(JSON, default=list)
     idempotency_key = Column(String(64), unique=True, index=True, nullable=True)
     confirmed_by = Column(String(64), nullable=True)
-    confirmed_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     session = relationship("SessionModel", back_populates="work_orders")
     workflow_tasks = relationship("WorkflowTaskModel", back_populates="work_order", cascade="all, delete-orphan")
@@ -108,7 +111,7 @@ class AgentTraceModel(Base):
     input_payload = Column(JSON, default=dict)
     output_payload = Column(JSON, default=dict)
     latency_ms = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
 
     session = relationship("SessionModel", back_populates="traces")
 
@@ -124,8 +127,8 @@ class WorkflowTaskModel(Base):
     retry_count = Column(Integer, default=0)
     status = Column(String(32), default="pending")  # pending, dispatched, callback_succeeded, failed
     last_error = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     work_order = relationship("WorkOrderModel", back_populates="workflow_tasks")
 
@@ -139,4 +142,4 @@ class KnowledgeChunkModel(Base):
     title = Column(String(255), nullable=False)
     content = Column(Text, nullable=False)
     embedding_vector = Column(JSON, nullable=True)  # Stored as JSON list of floats for portable sqlite / pgvector
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)

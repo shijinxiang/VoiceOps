@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
 import os
 
@@ -36,9 +36,7 @@ class Settings(BaseSettings):
     MAX_AUDIO_SIZE_BYTES: int = 50 * 1024 * 1024  # 50MB
     MAX_AUDIO_DURATION_SECONDS: float = 600.0     # 10 minutes
     
-    class Config:
-        env_file = ".env"
-        extra = "allow"
+    model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
 settings = Settings()
 Path(settings.STORAGE_DIR).mkdir(parents=True, exist_ok=True)

@@ -18,6 +18,18 @@ export default defineConfig({
         target: 'http://127.0.0.1:8001',
         changeOrigin: true
       },
+      '/redoc': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true
+      },
+      '/swagger': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true
+      },
+      '/openapi.json': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true
+      },
       '/static': {
         target: 'http://127.0.0.1:8001',
         changeOrigin: true

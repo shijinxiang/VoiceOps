@@ -172,7 +172,7 @@
               </span>
             </div>
             <span class="font-mono text-emerald-700 bg-white/80 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
-              {{ currentWorkOrder.confirmed_by || 'Staff #1042' }}
+              {{ currentWorkOrder.confirmed_by || t('default_operator') }}
             </span>
           </div>
 
@@ -196,9 +196,9 @@
                 </span>
               </div>
               <p class="text-xs text-slate-500">
-                {{ t('customer_profile') }} <span class="text-slate-800 font-medium">{{ currentSession.customer_name_masked }}</span> 
+                {{ t('customer_profile') }} <span class="text-slate-800 font-medium">{{ currentSession.customer_name_masked || t('anonymous_customer') }}</span> 
                 <span class="mx-1 text-slate-300">|</span> 
-                {{ t('contact_phone') }} <span class="font-mono text-slate-700">{{ currentSession.customer_phone_masked }}</span>
+                {{ t('contact_phone') }} <span class="font-mono text-slate-700">{{ currentSession.customer_phone_masked || t('no_phone') }}</span>
                 <span class="mx-1 text-slate-300">|</span> 
                 {{ t('created_time') }} {{ formatDate(currentSession.created_at) }}
               </p>
@@ -225,13 +225,22 @@
 
             <!-- Upload Area -->
             <div 
-              class="border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50/50 hover:bg-slate-50"
-              @click="$refs.audioInput.click()"
+              v-if="!currentWorkOrder"
+              :class="[
+                'border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition',
+                isDragging
+                  ? 'border-slate-500 bg-slate-100/80'
+                  : 'border-slate-200 hover:border-slate-400 bg-slate-50/50 hover:bg-slate-50'
+              ]"
+              @click="!isUploading && audioInput?.click()"
+              @dragover.prevent="isDragging = true"
+              @dragleave.prevent="isDragging = false"
+              @drop.prevent="handleFileDrop"
             >
               <input 
                 ref="audioInput" 
                 type="file" 
-                accept="audio/*" 
+                accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac" 
                 class="hidden" 
                 @change="handleFileUpload" 
               />
@@ -240,7 +249,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
               </div>
-              <p class="text-xs font-semibold text-slate-700">{{ t('card1_upload_prompt') }}</p>
+              <p class="text-xs font-semibold text-slate-700">{{ isUploading ? t('btn_uploading') : t('card1_upload_prompt') }}</p>
             </div>
 
             <!-- Uploaded Audio List -->
@@ -248,10 +257,10 @@
               <div 
                 v-for="a in audioFiles" 
                 :key="a.id"
-                class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between"
+                class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3"
               >
                 <div class="flex items-center space-x-3">
-                  <div class="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600">
+                  <div class="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                     </svg>
@@ -262,17 +271,20 @@
                   </div>
                 </div>
 
-                <button 
-                  @click="triggerASR(a.id)" 
-                  :disabled="isTranscribing"
-                  class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-lg transition shadow-xs"
-                >
-                  <svg v-if="isTranscribing" class="animate-spin -ml-0.5 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span>{{ isTranscribing ? t('btn_transcribing') : t('btn_transcribe') }}</span>
-                </button>
+                <div class="flex items-center space-x-3">
+                  <audio controls preload="none" :src="`${API_BASE}/audio/${a.id}/stream`" class="h-8 max-w-[210px]"></audio>
+                  <button 
+                    @click="triggerASR(a.id)" 
+                    :disabled="isTranscribing || Boolean(currentWorkOrder)"
+                    class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-lg transition shadow-xs"
+                  >
+                    <svg v-if="isTranscribing" class="animate-spin -ml-0.5 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <span>{{ isTranscribing ? t('btn_transcribing') : t('btn_transcribe') }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -297,13 +309,14 @@
                   <span v-if="transcriptions[0].is_manually_edited" class="text-amber-600 font-medium">{{ t('card2_edited_tag') }}</span>
                 </div>
                 <p class="text-xs text-slate-800 leading-relaxed font-sans bg-white p-3 rounded-lg border border-slate-200">
-                  {{ transcriptions[0].edited_text || transcriptions[0].masked_text }}
+                  {{ transcriptions[0].masked_text }}
                 </p>
               </div>
 
               <!-- Action Bar -->
               <div class="flex items-center justify-between pt-1">
                 <button 
+                  v-if="!currentWorkOrder"
                   @click="isEditingText = !isEditingText" 
                   class="text-xs font-medium text-slate-600 hover:text-slate-900 transition flex items-center space-x-1"
                 >
@@ -312,10 +325,11 @@
                   </svg>
                   <span>{{ isEditingText ? t('btn_collapse_edit') : t('btn_manual_edit') }}</span>
                 </button>
+                <span v-else></span>
 
                 <button 
                   @click="runAgentWorkflow" 
-                  :disabled="isAnalyzing"
+                  :disabled="isAnalyzing || Boolean(currentWorkOrder)"
                   class="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition shadow-xs flex items-center space-x-1.5"
                 >
                   <svg v-if="isAnalyzing" class="animate-spin -ml-0.5 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
@@ -392,7 +406,7 @@
                 </div>
                 <div class="flex justify-between">
                   <span class="text-slate-500">{{ t('order_amount_status_label') }}</span>
-                  <span class="text-slate-800 font-medium">￥{{ agentResult.order_data.order_amount }} ({{ agentResult.order_data.shipping_status }})</span>
+                  <span class="text-slate-800 font-medium">{{ t('currency_symbol') }}{{ agentResult.order_data.order_amount }} ({{ shippingStatusText(agentResult.order_data.shipping_status) }})</span>
                 </div>
                 <div class="flex justify-between">
                   <span class="text-slate-500">{{ t('order_shipping_label') }}</span>
@@ -411,32 +425,39 @@
               <h3 class="font-bold text-slate-900 text-sm">{{ t('card4_title') }}</h3>
             </div>
 
+            <div v-if="agentResult.is_attack" class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 font-medium">
+              {{ t('security_blocked_notice') }}
+            </div>
+            <div v-else-if="agentResult.requires_human_confirm === false && !currentWorkOrder" class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+              {{ t('non_standard_notice') }}
+            </div>
+
             <div class="space-y-3">
               <div>
                 <label class="text-xs font-semibold text-slate-700 block mb-1.5">{{ t('card4_proposal_label') }}</label>
                 <textarea 
                   v-model="proposalBuffer" 
                   rows="2"
-                  :disabled="currentWorkOrder?.status === 'CONFIRMED' || currentWorkOrder?.status === 'completed'"
+                  :disabled="Boolean(currentWorkOrder) || Boolean(agentResult.is_attack)"
                   class="w-full bg-slate-50 border border-slate-300 rounded-lg p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white leading-relaxed disabled:opacity-75"
                 ></textarea>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div class="text-xs text-slate-500">
-                  {{ t('card4_operator') }}: <span class="font-semibold text-slate-800">{{ currentWorkOrder?.confirmed_by || 'Staff #1042' }}</span>
+                  {{ t('card4_operator') }}: <span class="font-semibold text-slate-800">{{ currentWorkOrder?.confirmed_by || t('default_operator') }}</span>
                 </div>
 
                 <button 
                   @click="confirmWorkOrder" 
-                  :disabled="isConfirming || currentWorkOrder?.status === 'CONFIRMED' || currentWorkOrder?.status === 'completed'"
+                  :disabled="isConfirming || Boolean(currentWorkOrder) || Boolean(agentResult.is_attack)"
                   class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-emerald-600 disabled:opacity-95 text-white font-semibold text-xs rounded-lg shadow-xs transition flex items-center space-x-1.5"
                 >
                   <svg v-if="isConfirming" class="animate-spin -ml-0.5 mr-1 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                   </svg>
-                  <span>{{ currentWorkOrder ? t('btn_confirmed_state') : t('btn_confirm_ticket') }}</span>
+                  <span>{{ currentWorkOrder ? t('btn_confirmed_state') : (agentResult.is_attack ? t('btn_blocked_state') : t('btn_confirm_ticket')) }}</span>
                 </button>
               </div>
             </div>
@@ -454,7 +475,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
               <div class="bg-slate-50 p-3 rounded-lg border border-slate-200/80">
                 <span class="text-slate-500">{{ t('ticket_status_label') }}</span>
-                <p class="text-emerald-700 font-bold mt-1 text-xs">{{ t('ticket_status_created') }} ({{ currentWorkOrder.status }})</p>
+                <p class="text-emerald-700 font-bold mt-1 text-xs">{{ workOrderStatusText(currentWorkOrder.status) }}</p>
               </div>
               <div class="bg-slate-50 p-3 rounded-lg border border-slate-200/80">
                 <span class="text-slate-500">{{ t('ticket_type_label') }}</span>
@@ -466,7 +487,7 @@
               </div>
               <div class="bg-slate-50 p-3 rounded-lg border border-slate-200/80">
                 <span class="text-slate-500">{{ t('ticket_confirmed_by') }}</span>
-                <p class="text-slate-800 font-medium mt-1">{{ currentWorkOrder.confirmed_by || 'Staff #1042' }}</p>
+                <p class="text-slate-800 font-medium mt-1">{{ currentWorkOrder.confirmed_by || t('default_operator') }}</p>
               </div>
             </div>
 
@@ -491,25 +512,25 @@
 
             <div class="space-y-1.5">
               <div 
-                v-for="t in traces" 
-                :key="t.id"
+                v-for="trace in traces" 
+                :key="trace.id"
                 class="bg-slate-50 border border-slate-200/60 rounded-lg p-2.5 text-xs space-y-1"
               >
                 <div class="flex items-center justify-between">
                   <div class="flex items-center space-x-2">
                     <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-mono text-[10px]">
-                      {{ t.step_index }}
+                      {{ trace.step_index }}
                     </span>
-                    <span class="font-medium text-slate-700">{{ actionTypeText(t.action_type) }}</span>
+                    <span class="font-medium text-slate-700">{{ actionTypeText(trace.action_type) }}</span>
                   </div>
-                  <span class="text-slate-400 font-mono text-[11px]">{{ t.latency_ms }} ms</span>
+                  <span class="text-slate-400 font-mono text-[11px]">{{ trace.latency_ms }} ms</span>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-[11px] font-mono text-slate-500 bg-white p-2 rounded border border-slate-200/80">
                   <div class="truncate">
-                    <span class="text-slate-400">{{ t('trace_in') }}</span> {{ JSON.stringify(t.input_payload) }}
+                    <span class="text-slate-400">{{ t('trace_in') }}</span> {{ JSON.stringify(trace.input_payload) }}
                   </div>
                   <div class="truncate">
-                    <span class="text-slate-400">{{ t('trace_out') }}</span> {{ JSON.stringify(t.output_payload) }}
+                    <span class="text-slate-400">{{ t('trace_out') }}</span> {{ JSON.stringify(trace.output_payload) }}
                   </div>
                 </div>
               </div>
@@ -561,6 +582,7 @@ const messages = {
     btn_refresh: '刷新状态',
     card1_title: '录音文件',
     card1_upload_prompt: '点击上传或将录音文件拖拽至此',
+    btn_uploading: '上传中...',
     audio_duration: '时长: ',
     audio_size: '大小: ',
     btn_transcribe: '生成速记',
@@ -584,7 +606,17 @@ const messages = {
     intent_return: '七天无理由退货',
     intent_repair: '保修与维修申请',
     intent_logistics: '物流催查件',
+    intent_security: '安全拦截告警',
+    intent_out_of_scope: '超纲专案转人工',
+    intent_invalid_order: '无效订单号',
+    intent_need_more_info: '待补充订单号',
     intent_other: '常规售后',
+    currency_symbol: '￥',
+    ship_delivered: '已签收',
+    ship_delivering: '在途派送中',
+    ship_rejected_damaged: '破损拒收',
+    ship_returning: '退货寄回中',
+    ship_repairing: '返修处理中',
     order_id_label: '订单编号:',
     order_product_label: '商品名称:',
     order_amount_status_label: '金额与状态:',
@@ -594,12 +626,22 @@ const messages = {
     card4_title: '工单审核',
     card4_proposal_label: '处置结论:',
     card4_operator: '审核坐席',
+    default_operator: '坐席工号 1042',
+    security_blocked_notice: '检测到安全策略违规指令，已自动拦截并禁止建单。',
+    non_standard_notice: '当前诉求属于只读查询、超纲个案或缺少必要信息，请人工核实后再决定是否建单。',
     btn_confirm_ticket: '审核通过，正式建单',
     btn_confirmed_state: '✓ 工单已审批建单并派发通知',
+    btn_blocked_state: '已阻断拦截',
     card5_title: '工单凭证',
     ticket_number_prefix: '工单号: ',
     ticket_status_label: '工单状态:',
     ticket_status_created: '已建单派发',
+    wo_status_confirmed: '已建单派发',
+    wo_status_synced: '已同步通知',
+    wo_status_failed: '通知异常待重试',
+    wo_status_draft: '草稿',
+    wo_status_pending: '待审核',
+    wo_status_rejected: '已驳回',
     ticket_type_label: '业务类型:',
     ticket_linked_order: '关联订单:',
     ticket_confirmed_by: '审核坐席:',
@@ -611,6 +653,10 @@ const messages = {
     trace_nodes_count: '共计 {count} 节点',
     trace_in: '入参:',
     trace_out: '回执:',
+    action_security: '安全合规校验',
+    action_intent: '诉求意图归类',
+    action_rag: '规章条款检索',
+    action_ticket_gen: '初审方案生成',
     action_stt: '语音转写',
     action_mask: '隐私脱敏',
     action_policy: '规章检索',
@@ -652,6 +698,7 @@ const messages = {
     btn_refresh: 'Refresh',
     card1_title: 'Audio Record',
     card1_upload_prompt: 'Click or drag audio file to upload',
+    btn_uploading: 'Uploading...',
     audio_duration: 'Duration: ',
     audio_size: 'Size: ',
     btn_transcribe: 'Transcribe',
@@ -675,7 +722,17 @@ const messages = {
     intent_return: '7-Day Return',
     intent_repair: 'Repair & Warranty',
     intent_logistics: 'Logistics Inquiry',
+    intent_security: 'Security Alert',
+    intent_out_of_scope: 'Out of Scope',
+    intent_invalid_order: 'Invalid Order',
+    intent_need_more_info: 'Order ID Required',
     intent_other: 'General Inquiry',
+    currency_symbol: 'CNY ',
+    ship_delivered: 'Delivered',
+    ship_delivering: 'In Transit',
+    ship_rejected_damaged: 'Rejected (Damaged)',
+    ship_returning: 'Returning',
+    ship_repairing: 'In Repair',
     order_id_label: 'Order ID:',
     order_product_label: 'Product:',
     order_amount_status_label: 'Amount & Status:',
@@ -685,12 +742,22 @@ const messages = {
     card4_title: 'Work Order Review',
     card4_proposal_label: 'Resolution:',
     card4_operator: 'Reviewer',
+    default_operator: 'Staff #1042',
+    security_blocked_notice: 'Security policy violation detected. Work order creation is blocked.',
+    non_standard_notice: 'Inquiry is read-only, incomplete, or outside standard scope. Verify manually before creating a ticket.',
     btn_confirm_ticket: 'Approve & Dispatch',
     btn_confirmed_state: '✓ Approved & Dispatched',
+    btn_blocked_state: 'Blocked',
     card5_title: 'Voucher',
     ticket_number_prefix: 'Ticket #: ',
     ticket_status_label: 'Status:',
     ticket_status_created: 'Dispatched & Created',
+    wo_status_confirmed: 'Confirmed & Dispatched',
+    wo_status_synced: 'Synced & Notified',
+    wo_status_failed: 'Notification Failed',
+    wo_status_draft: 'Draft',
+    wo_status_pending: 'Pending',
+    wo_status_rejected: 'Rejected',
     ticket_type_label: 'Category:',
     ticket_linked_order: 'Linked Order:',
     ticket_confirmed_by: 'Reviewer:',
@@ -702,6 +769,10 @@ const messages = {
     trace_nodes_count: '{count} Nodes Total',
     trace_in: 'Input:',
     trace_out: 'Output:',
+    action_security: 'Security Check',
+    action_intent: 'Intent Classification',
+    action_rag: 'Policy Retrieval',
+    action_ticket_gen: 'Draft Generation',
     action_stt: 'Transcription',
     action_mask: 'Masking',
     action_policy: 'Policy Search',
@@ -743,12 +814,16 @@ const traces = ref<any[]>([])
 const searchQuery = ref('')
 const statusFilter = ref<'all' | 'pending' | 'completed'>('all')
 
+const audioInput = ref<HTMLInputElement | null>(null)
+const isDragging = ref(false)
+const isUploading = ref(false)
 const isTranscribing = ref(false)
 const isAnalyzing = ref(false)
 const isConfirming = ref(false)
 const isEditingText = ref(false)
 const editBuffer = ref('')
 const proposalBuffer = ref('')
+const pendingIdempotencyKey = ref('')
 
 const filteredSessions = computed(() => {
   let list = sessions.value
@@ -788,14 +863,45 @@ const channelText = (ch: string) => {
 const intentText = (intent: string) => {
   if (!intent) return t('intent_other')
   const i = intent.toLowerCase()
+  if (i.includes('security')) return t('intent_security')
+  if (i.includes('out_of_scope')) return t('intent_out_of_scope')
+  if (i.includes('invalid_order')) return t('intent_invalid_order')
+  if (i.includes('need_more_info')) return t('intent_need_more_info')
   if (i.includes('return')) return t('intent_return')
   if (i.includes('repair')) return t('intent_repair')
   if (i.includes('logistics')) return t('intent_logistics')
   return t('intent_other')
 }
 
+const shippingStatusText = (status: string) => {
+  switch (status) {
+    case 'delivered': return t('ship_delivered')
+    case 'delivering': return t('ship_delivering')
+    case 'rejected_damaged': return t('ship_rejected_damaged')
+    case 'returning': return t('ship_returning')
+    case 'repairing': return t('ship_repairing')
+    default: return status || t('none_value')
+  }
+}
+
+const workOrderStatusText = (status: string) => {
+  switch (status) {
+    case 'CONFIRMED': return t('wo_status_confirmed')
+    case 'SYNCED_N8N': return t('wo_status_synced')
+    case 'NOTIFICATION_FAILED': return t('wo_status_failed')
+    case 'DRAFT': return t('wo_status_draft')
+    case 'PENDING_CONFIRMATION': return t('wo_status_pending')
+    case 'REJECTED': return t('wo_status_rejected')
+    default: return status || t('ticket_status_created')
+  }
+}
+
 const actionTypeText = (type: string) => {
   switch (type) {
+    case 'security_check': return t('action_security')
+    case 'intent_classification': return t('action_intent')
+    case 'rag_retrieval': return t('action_rag')
+    case 'ticket_generation': return t('action_ticket_gen')
     case 'speech_to_text': return t('action_stt')
     case 'pii_masking': return t('action_mask')
     case 'policy_search': return t('action_policy')
@@ -807,7 +913,7 @@ const actionTypeText = (type: string) => {
 
 const fetchSessions = async () => {
   try {
-    const res = await axios.get(`${API_BASE}/sessions`)
+    const res = await axios.get(`${API_BASE}/sessions?limit=100`)
     sessions.value = res.data
     if (sessions.value.length > 0 && !currentSession.value) {
       await selectSession(sessions.value[0])
@@ -818,12 +924,29 @@ const fetchSessions = async () => {
 }
 
 const selectSession = async (s: any) => {
+  const prevId = currentSession.value?.id
   try {
     const res = await axios.get(`${API_BASE}/sessions/${s.id}`)
     currentSession.value = res.data
     audioFiles.value = res.data.audio_files || []
     transcriptions.value = res.data.transcriptions || []
     traces.value = res.data.traces || []
+
+    // Keep sidebar item status synced
+    const idx = sessions.value.findIndex(item => item.id === res.data.id)
+    if (idx !== -1) {
+      sessions.value[idx] = {
+        ...sessions.value[idx],
+        status: res.data.status,
+        customer_name_masked: res.data.customer_name_masked,
+        customer_phone_masked: res.data.customer_phone_masked
+      }
+    }
+
+    if (prevId !== res.data.id) {
+      isEditingText.value = false
+      pendingIdempotencyKey.value = ''
+    }
 
     if (res.data.work_orders && res.data.work_orders.length > 0) {
       currentWorkOrder.value = res.data.work_orders[0]
@@ -834,7 +957,9 @@ const selectSession = async (s: any) => {
         order_id: currentWorkOrder.value.order_id,
         proposal: currentWorkOrder.value.solution_proposal,
         citations: currentWorkOrder.value.policy_citation || [],
-        order_data: null
+        order_data: null,
+        is_attack: false,
+        requires_human_confirm: true
       }
 
       if (currentWorkOrder.value.order_id) {
@@ -845,6 +970,61 @@ const selectSession = async (s: any) => {
           }
         } catch (_) {}
       }
+    } else if (traces.value.length > 0) {
+      currentWorkOrder.value = null
+      const securityTrace = traces.value.find((tr: any) => tr.action_type === 'security_check')
+      const intentTrace = traces.value.find((tr: any) => tr.action_type === 'intent_classification')
+      const orderTrace = traces.value.find((tr: any) => tr.action_type === 'order_lookup')
+      const ragTrace = traces.value.find((tr: any) => tr.action_type === 'rag_retrieval')
+      const ticketTrace = traces.value.find((tr: any) => tr.action_type === 'ticket_generation')
+
+      if (securityTrace) {
+        const proposal = securityTrace.output_payload?.proposal || ''
+        agentResult.value = {
+          intent: 'OUT_OF_SCOPE',
+          is_attack: true,
+          proposal,
+          ticket_type: securityTrace.output_payload?.ticket_type || 'SECURITY_ALERT',
+          order_id: null,
+          order_data: null,
+          citations: [],
+          requires_human_confirm: false,
+          suggested_status: 'REFUSED_SECURITY_ALERT'
+        }
+        proposalBuffer.value = proposal
+      } else if (ticketTrace || intentTrace) {
+        const extractedOrderId = orderTrace?.input_payload?.extracted_order_id || null
+        const reconstructedOrder = orderTrace?.output_payload?.found ? orderTrace.output_payload.order : null
+        const proposal = ticketTrace?.output_payload?.proposal || ''
+        agentResult.value = {
+          intent: intentTrace?.output_payload?.intent || 'OUT_OF_SCOPE',
+          is_attack: false,
+          proposal,
+          ticket_type: ticketTrace?.output_payload?.ticket_type || 'OUT_OF_SCOPE',
+          order_id: extractedOrderId,
+          order_data: reconstructedOrder,
+          citations: ragTrace?.output_payload?.citations || [],
+          requires_human_confirm: ticketTrace?.output_payload?.requires_human_confirm ?? true,
+          suggested_status: ticketTrace?.output_payload?.suggested_status || 'PENDING_CONFIRMATION'
+        }
+        proposalBuffer.value = proposal
+
+        if (!pendingIdempotencyKey.value) {
+          pendingIdempotencyKey.value = `IDEM-${res.data.id.slice(0, 8)}-${Date.now()}`
+        }
+
+        if (extractedOrderId) {
+          try {
+            const ordRes = await axios.get(`${API_BASE}/orders/${extractedOrderId}`)
+            if (agentResult.value) {
+              agentResult.value.order_data = ordRes.data
+            }
+          } catch (_) {}
+        }
+      } else {
+        agentResult.value = null
+        proposalBuffer.value = ''
+      }
     } else {
       currentWorkOrder.value = null
       agentResult.value = null
@@ -852,7 +1032,9 @@ const selectSession = async (s: any) => {
     }
 
     if (transcriptions.value.length > 0) {
-      editBuffer.value = transcriptions.value[0].edited_text || transcriptions.value[0].masked_text
+      editBuffer.value = transcriptions.value[0].masked_text
+    } else {
+      editBuffer.value = ''
     }
   } catch (e) {
     console.error('Load session details error', e)
@@ -879,9 +1061,9 @@ const reloadCurrentSession = async () => {
   }
 }
 
-const handleFileUpload = async (event: any) => {
-  const file = event.target.files[0]
-  if (!file || !currentSession.value) return
+const uploadAudioFile = async (file: File) => {
+  if (!file || !currentSession.value || currentWorkOrder.value) return
+  isUploading.value = true
 
   const formData = new FormData()
   formData.append('session_id', currentSession.value.id)
@@ -892,6 +1074,26 @@ const handleFileUpload = async (event: any) => {
     await reloadCurrentSession()
   } catch (e: any) {
     alert(e.response?.data?.detail || t('alert_upload_failed'))
+  } finally {
+    isUploading.value = false
+  }
+}
+
+const handleFileUpload = async (event: any) => {
+  const file = event?.target?.files?.[0]
+  if (file) {
+    await uploadAudioFile(file)
+  }
+  if (event?.target) {
+    event.target.value = ''
+  }
+}
+
+const handleFileDrop = async (event: DragEvent) => {
+  isDragging.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file) {
+    await uploadAudioFile(file)
   }
 }
 
@@ -922,15 +1124,16 @@ const saveManualRevision = async () => {
 }
 
 const runAgentWorkflow = async () => {
-  if (!currentSession.value) return
+  if (!currentSession.value || currentWorkOrder.value) return
   isAnalyzing.value = true
   try {
     const res = await axios.post(`${API_BASE}/agent/run`, {
       session_id: currentSession.value.id
     })
-    agentResult.value = res.data
-    proposalBuffer.value = res.data.proposal
+    pendingIdempotencyKey.value = `IDEM-${currentSession.value.id.slice(0, 8)}-${Date.now()}`
     await reloadCurrentSession()
+    agentResult.value = res.data
+    proposalBuffer.value = res.data.proposal || ''
   } catch (e: any) {
     alert(e.response?.data?.detail || t('alert_verify_failed'))
   } finally {
@@ -939,18 +1142,20 @@ const runAgentWorkflow = async () => {
 }
 
 const confirmWorkOrder = async () => {
-  if (!currentSession.value || !agentResult.value) return
+  if (!currentSession.value || !agentResult.value || currentWorkOrder.value || agentResult.value.is_attack) return
   isConfirming.value = true
   try {
-    const idemKey = `IDEM-${currentSession.value.id.slice(0, 8)}-${Date.now()}`
+    if (!pendingIdempotencyKey.value) {
+      pendingIdempotencyKey.value = `IDEM-${currentSession.value.id.slice(0, 8)}-${Date.now()}`
+    }
     const res = await axios.post(`${API_BASE}/work-orders/confirm`, {
       session_id: currentSession.value.id,
       order_id: agentResult.value.order_id,
       ticket_type: agentResult.value.ticket_type,
       solution_proposal: proposalBuffer.value,
       policy_citation: agentResult.value.citations,
-      idempotency_key: idemKey,
-      confirmed_by: currentLang.value === 'zh' ? "坐席工号 1042" : "Staff #1042"
+      idempotency_key: pendingIdempotencyKey.value,
+      confirmed_by: t('default_operator')
     })
     currentWorkOrder.value = res.data
     await reloadCurrentSession()
@@ -963,8 +1168,16 @@ const confirmWorkOrder = async () => {
 
 const formatDate = (iso: string) => {
   if (!iso) return ''
+  const normalized = /[zZ]|[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`
   const locale = currentLang.value === 'zh' ? 'zh-CN' : 'en-US'
-  return new Date(iso).toLocaleTimeString(locale)
+  return new Date(normalized).toLocaleString(locale, {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  })
 }
 
 onMounted(() => {

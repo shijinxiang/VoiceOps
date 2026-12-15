@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from datetime import datetime
+from datetime import datetime, timezone
 from backend.app.database import get_db
 from backend.app.models import WorkOrderModel, WorkflowTaskModel
 from backend.app.schemas import N8nCallbackRequest
@@ -24,7 +24,7 @@ async def n8n_callback(req: N8nCallbackRequest, db: AsyncSession = Depends(get_d
         wo.status = "SYNCED_N8N"
     else:
         wo.status = "NOTIFICATION_FAILED"
-    wo.updated_at = datetime.utcnow()
+    wo.updated_at = datetime.now(timezone.utc)
 
     # Update Task record
     task_stmt = select(WorkflowTaskModel).where(WorkflowTaskModel.work_order_id == wo.id)
@@ -34,7 +34,7 @@ async def n8n_callback(req: N8nCallbackRequest, db: AsyncSession = Depends(get_d
         task.status = req.status
         task.response_payload = req.response_payload or {}
         task.last_error = req.error_message
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now(timezone.utc)
 
     await db.commit()
     return {"status": "ok", "ticket_number": req.ticket_number, "updated_status": wo.status}

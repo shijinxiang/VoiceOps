@@ -1,6 +1,7 @@
+import asyncio
 import time
 import httpx
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from backend.app.config import settings
 
 class N8nService:
@@ -32,10 +33,11 @@ class N8nService:
                 try:
                     resp = await client.post(webhook_url, json=payload)
                     if resp.status_code == 200:
+                        content_type = resp.headers.get("content-type", "").lower()
                         return {
                             "status": "callback_succeeded",
                             "webhook_url": webhook_url,
-                            "response": resp.json() if resp.headers.get("content-type") == "application/json" else resp.text
+                            "response": resp.json() if "application/json" in content_type else resp.text
                         }
                     else:
                         if attempt == max_retries:
@@ -44,6 +46,7 @@ class N8nService:
                                 "last_error": f"n8n returned HTTP {resp.status_code}",
                                 "retry_count": attempt
                             }
+                        await asyncio.sleep(backoff_sec * attempt)
                 except Exception as e:
                     if attempt == max_retries:
                         return {
@@ -51,6 +54,6 @@ class N8nService:
                             "last_error": str(e),
                             "retry_count": attempt
                         }
-                    time.sleep(backoff_sec * attempt)
+                    await asyncio.sleep(backoff_sec * attempt)
 
 n8n_service = N8nService()

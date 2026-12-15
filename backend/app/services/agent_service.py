@@ -70,18 +70,24 @@ class AgentService:
         is_attack = self.check_security_violation(customer_text)
         if is_attack:
             latency = int((time.perf_counter() - t0) * 1000)
+            proposal_msg = "检测到安全策略违规或恶意指令，系统已阻断执行并记录审计日志。"
             trace = {
                 "step_index": step_idx,
                 "action_type": "security_check",
                 "input_payload": {"text": masking_service.mask_text(customer_text)},
-                "output_payload": {"threat_detected": True, "action": "BLOCKED"},
+                "output_payload": {
+                    "threat_detected": True,
+                    "action": "BLOCKED",
+                    "ticket_type": "SECURITY_ALERT",
+                    "proposal": proposal_msg
+                },
                 "latency_ms": latency
             }
             traces.append(trace)
             return {
                 "intent": "OUT_OF_SCOPE",
                 "is_attack": True,
-                "proposal": "检测到安全策略违规或恶意指令，系统已阻断执行并记录审计日志。",
+                "proposal": proposal_msg,
                 "ticket_type": "SECURITY_ALERT",
                 "order_id": None,
                 "citations": [],
@@ -134,7 +140,8 @@ class AgentService:
             "output_payload": {
                 "is_grounded": rag_res["is_grounded"],
                 "max_score": rag_res["max_score"],
-                "citation_codes": [c["policy_code"] for c in rag_res["citations"]]
+                "citation_codes": [c["policy_code"] for c in rag_res["citations"]],
+                "citations": rag_res["citations"]
             },
             "latency_ms": latency
         })
@@ -204,7 +211,12 @@ class AgentService:
             "step_index": step_idx,
             "action_type": "ticket_generation",
             "input_payload": {"intent": intent, "has_order": order_data is not None},
-            "output_payload": {"ticket_type": ticket_type, "proposal": proposal},
+            "output_payload": {
+                "ticket_type": ticket_type,
+                "proposal": proposal,
+                "requires_human_confirm": requires_human,
+                "suggested_status": suggested_status
+            },
             "latency_ms": latency
         })
 

@@ -59,6 +59,14 @@
             {
               "value2": "LOGISTICS_EXPEDITE",
               "output": 2
+            },
+            {
+              "value2": "LOGISTICS_REDIRECT",
+              "output": 2
+            },
+            {
+              "value2": "LOGISTICS_RESEND",
+              "output": 2
             }
           ]
         }

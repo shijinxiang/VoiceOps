@@ -186,7 +186,7 @@ def backend_gateway_dashboard():
             </p>
             <div class="pt-2 text-xs font-mono text-slate-400">
               <code>POST /api/v1/audio/upload</code><br>
-              <code>POST /api/v1/transcriptions/process</code>
+              <code>POST /api/v1/transcriptions/process/{audio_id}</code>
             </div>
           </div>
 
@@ -327,10 +327,10 @@ def backend_gateway_dashboard():
           }
         };
 
-        let currentLang = localStorage.getItem('voiceops_backend_lang') || 'zh';
+        let currentLang = localStorage.getItem('voiceops_backend_lang') || localStorage.getItem('voiceops_lang') || 'zh';
 
         function applyLang(lang) {
-          const dict = i18n[lang];
+          const dict = i18n[lang] || i18n.zh;
           document.getElementById('page-title').innerText = dict.page_title;
           document.getElementById('nav-title').innerText = dict.nav_title;
           document.getElementById('nav-sub').innerText = dict.nav_sub;
@@ -369,6 +369,7 @@ def backend_gateway_dashboard():
         function toggleLang() {
           currentLang = currentLang === 'zh' ? 'en' : 'zh';
           localStorage.setItem('voiceops_backend_lang', currentLang);
+          localStorage.setItem('voiceops_lang', currentLang);
           applyLang(currentLang);
         }
 

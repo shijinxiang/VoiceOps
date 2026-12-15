@@ -64,9 +64,12 @@ class MaskingService:
         Recursively mask sensitive keys in audit logs.
         """
         sensitive_keys = {"customer_phone", "phone", "raw_text", "id_card", "bank_card"}
+        name_keys = {"customer_name", "name"}
         sanitized = {}
         for k, v in payload.items():
-            if k in sensitive_keys and isinstance(v, str):
+            if k in name_keys and isinstance(v, str):
+                sanitized[k] = cls.mask_name(v)
+            elif k in sensitive_keys and isinstance(v, str):
                 sanitized[k] = cls.mask_text(v)
             elif isinstance(v, dict):
                 sanitized[k] = cls.sanitize_for_audit_log(v)

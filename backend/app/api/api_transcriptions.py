@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from datetime import datetime
+from datetime import datetime, timezone
 from backend.app.database import get_db
 from backend.app.models import SessionModel, AudioFileModel, TranscriptionModel
 from backend.app.schemas import TranscriptionResponse, TranscriptionEditRequest
@@ -57,10 +57,11 @@ async def edit_transcription(
         raise HTTPException(status_code=404, detail="转写记录不存在 (Transcription not found)")
 
     # Save manual edit with masking
+    masked = masking_service.mask_text(req.edited_text)
     record.is_manually_edited = True
-    record.edited_text = req.edited_text
-    record.masked_text = masking_service.mask_text(req.edited_text)
-    record.updated_at = datetime.utcnow()
+    record.edited_text = masked
+    record.masked_text = masked
+    record.updated_at = datetime.now(timezone.utc)
 
     await db.commit()
     await db.refresh(record)

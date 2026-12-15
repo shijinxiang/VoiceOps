@@ -1,9 +1,8 @@
 import time
 import json
 import os
-from pathlib import Path
-from typing import Dict, Any, Tuple
-from backend.app.config import settings, BASE_DIR
+from typing import Dict, Any
+from backend.app.config import BASE_DIR
 from backend.app.services.masking_service import masking_service
 
 class ASRService:

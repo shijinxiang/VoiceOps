@@ -574,7 +574,9 @@ def generate_docs_html() -> str:
 
   <script>
     // --- View Mode Management ---
-    let currentMode = localStorage.getItem('voiceops_api_view_mode') || 'interactive';
+    let currentMode = window.location.pathname === '/redoc'
+      ? 'redoc'
+      : (localStorage.getItem('voiceops_api_view_mode') || 'interactive');
     let redocInitialized = false;
 
     function switchMode(mode) {

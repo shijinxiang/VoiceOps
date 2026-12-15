@@ -1,5 +1,6 @@
-import os
+import io
 import wave
+import struct
 import hashlib
 from pathlib import Path
 from fastapi import UploadFile, HTTPException
@@ -12,12 +13,46 @@ class AudioService:
     """
 
     ALLOWED_MIME_TYPES = {
-        "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/ogg", "application/octet-stream"
+        "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/ogg",
+        "audio/mp4", "audio/m4a", "audio/flac", "application/octet-stream"
     }
+    SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".ogg", ".m4a", ".flac"}
 
     @staticmethod
     def calculate_hash(content: bytes) -> str:
         return hashlib.sha256(content).hexdigest()
+
+    @staticmethod
+    def _compute_rms(raw_frames: bytes, sampwidth: int) -> float:
+        if not raw_frames:
+            return 0.0
+        if sampwidth == 2:
+            sample_count = len(raw_frames) // 2
+            if sample_count == 0:
+                return 0.0
+            samples = struct.unpack(f"<{sample_count}h", raw_frames[:sample_count * 2])
+            return (sum(s * s for s in samples) / sample_count) ** 0.5
+        if sampwidth == 1:
+            sample_count = len(raw_frames)
+            samples = ((b - 128) * 256 for b in raw_frames)
+            return (sum(s * s for s in samples) / sample_count) ** 0.5
+        if sampwidth == 3:
+            sample_count = len(raw_frames) // 3
+            if sample_count == 0:
+                return 0.0
+            samples = (
+                int.from_bytes(raw_frames[i * 3:(i + 1) * 3], "little", signed=True) / 256.0
+                for i in range(sample_count)
+            )
+            return (sum(s * s for s in samples) / sample_count) ** 0.5
+        if sampwidth == 4:
+            sample_count = len(raw_frames) // 4
+            if sample_count == 0:
+                return 0.0
+            samples = struct.unpack(f"<{sample_count}i", raw_frames[:sample_count * 4])
+            scaled = (s / 65536.0 for s in samples)
+            return (sum(s * s for s in scaled) / sample_count) ** 0.5
+        return 100.0
 
     @classmethod
     async def validate_and_save(cls, session_id: str, file: UploadFile) -> dict:
@@ -38,21 +73,34 @@ class AudioService:
                 detail=f"音频文件过大，超出系统限制 50MB (File size {file_size} exceeds {settings.MAX_AUDIO_SIZE_BYTES} bytes)"
             )
 
+        safe_filename = Path(file.filename or "audio.wav").name
+        suffix = Path(safe_filename).suffix.lower()
+        is_riff_wav = len(content) >= 12 and content[:4] == b'RIFF' and content[8:12] == b'WAVE'
+
+        if suffix not in cls.SUPPORTED_EXTENSIONS and not is_riff_wav:
+            raise HTTPException(
+                status_code=400,
+                detail="不支持的音频文件格式，仅支持 WAV/MP3/OGG/M4A/FLAC (Unsupported audio format)"
+            )
+
         # Inspect Audio Header & Duration
         duration_seconds = 0.0
         is_silent = False
-        
-        # Check if valid WAV
-        if content[:4] == b'RIFF' and content[8:12] == b'WAVE':
+
+        if suffix == ".wav" or is_riff_wav:
+            if not is_riff_wav:
+                raise HTTPException(
+                    status_code=400,
+                    detail="音频文件损坏或格式无效 (Corrupted or invalid WAV header)"
+                )
             try:
-                import io
                 with wave.open(io.BytesIO(content), 'rb') as wf:
-                    channels = wf.getnchannels()
                     framerate = wf.getframerate()
                     nframes = wf.getnframes()
+                    sampwidth = wf.getsampwidth()
                     if framerate > 0:
                         duration_seconds = round(nframes / float(framerate), 2)
-                    
+
                     # E02 Check: Exceeds duration (600s)
                     if duration_seconds > settings.MAX_AUDIO_DURATION_SECONDS:
                         raise HTTPException(
@@ -62,29 +110,18 @@ class AudioService:
 
                     # E03 Check: Silent audio detection (RMS energy)
                     raw_frames = wf.readframes(min(nframes, framerate * 3))
-                    if raw_frames:
-                        import struct
-                        # 16-bit audio samples
-                        sample_count = len(raw_frames) // 2
-                        if sample_count > 0:
-                            samples = struct.unpack(f"<{sample_count}h", raw_frames[:sample_count*2])
-                            rms = (sum(s * s for s in samples) / sample_count) ** 0.5
-                            if rms < 15.0:  # extremely quiet/silent threshold
-                                is_silent = True
+                    if raw_frames and cls._compute_rms(raw_frames, sampwidth) < 15.0:
+                        is_silent = True
             except HTTPException:
                 raise
             except Exception as e:
-                # Malformed WAV header
                 raise HTTPException(status_code=400, detail=f"无法解析的音频文件格式: {str(e)}")
         else:
-            # Check basic extension for MP3/OGG simulation
-            filename = file.filename.lower()
-            if not (filename.endswith(".wav") or filename.endswith(".mp3") or filename.endswith(".ogg")):
+            if file_size < 16:
                 raise HTTPException(
-                    status_code=400, 
-                    detail="不支持的音频文件格式，仅支持 WAV/MP3/OGG (Unsupported audio format)"
+                    status_code=400,
+                    detail="音频文件损坏或内容无效 (Corrupted audio file)"
                 )
-            # Default reasonable duration estimate for mock mp3
             duration_seconds = 4.2
 
         if is_silent:
@@ -95,7 +132,7 @@ class AudioService:
 
         # Save to persistent storage
         audio_hash = cls.calculate_hash(content)
-        file_ext = Path(file.filename).suffix or ".wav"
+        file_ext = Path(safe_filename).suffix or ".wav"
         saved_filename = f"{session_id}_{audio_hash[:10]}{file_ext}"
         storage_path = Path(settings.STORAGE_DIR) / saved_filename
         
@@ -103,7 +140,7 @@ class AudioService:
             f.write(content)
 
         return {
-            "original_filename": file.filename,
+            "original_filename": safe_filename,
             "storage_path": str(storage_path),
             "file_size_bytes": file_size,
             "duration_seconds": duration_seconds,

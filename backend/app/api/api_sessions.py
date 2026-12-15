@@ -2,11 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from typing import List, Optional
-from datetime import datetime
+from typing import List
+from datetime import datetime, timezone
 from backend.app.database import get_db
-from backend.app.models import SessionModel, AudioFileModel, TranscriptionModel, WorkOrderModel, AgentTraceModel
-from backend.app.schemas import SessionCreate, SessionResponse
+from backend.app.models import SessionModel
+from backend.app.schemas import (
+    SessionCreate,
+    SessionResponse,
+    AudioUploadResponse,
+    TranscriptionResponse,
+    WorkOrderResponse,
+    AgentTraceResponse,
+)
 from backend.app.services.masking_service import masking_service
 
 import uuid
@@ -15,7 +22,7 @@ router = APIRouter()
 
 @router.post("", response_model=SessionResponse)
 async def create_session(req: SessionCreate, db: AsyncSession = Depends(get_db)):
-    code_suffix = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+    code_suffix = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     rand_suffix = uuid.uuid4().hex[:6].upper()
     session = SessionModel(
         session_code=f"SESS-{code_suffix}-{rand_suffix}",
@@ -64,8 +71,20 @@ async def get_session_detail(session_id: str, db: AsyncSession = Depends(get_db)
         "channel": session.channel,
         "status": session.status,
         "created_at": session.created_at,
-        "audio_files": session.audio_files,
-        "transcriptions": session.transcriptions,
-        "work_orders": session.work_orders,
-        "traces": sorted(session.traces, key=lambda t: t.step_index)
+        "audio_files": [
+            AudioUploadResponse.model_validate(a)
+            for a in sorted(session.audio_files, key=lambda x: x.created_at, reverse=True)
+        ],
+        "transcriptions": [
+            TranscriptionResponse.model_validate(t)
+            for t in sorted(session.transcriptions, key=lambda x: x.created_at, reverse=True)
+        ],
+        "work_orders": [
+            WorkOrderResponse.model_validate(w)
+            for w in sorted(session.work_orders, key=lambda x: x.created_at, reverse=True)
+        ],
+        "traces": [
+            AgentTraceResponse.model_validate(tr)
+            for tr in sorted(session.traces, key=lambda x: (x.step_index, x.created_at))
+        ]
     }

@@ -1,5 +1,4 @@
-import time
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
@@ -18,7 +17,7 @@ class WorkOrderService:
 
     @staticmethod
     def generate_ticket_number() -> str:
-        timestamp_str = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+        timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
         suffix = uuid.uuid4().hex[:6].upper()
         return f"WO-{timestamp_str}-{suffix}"
 
@@ -56,7 +55,7 @@ class WorkOrderService:
             policy_citation=req.policy_citation,
             idempotency_key=req.idempotency_key,
             confirmed_by=req.confirmed_by,
-            confirmed_at=datetime.utcnow()
+            confirmed_at=datetime.now(timezone.utc)
         )
         db.add(work_order)
         session.status = "completed"
@@ -75,13 +74,18 @@ class WorkOrderService:
         n8n_result = await n8n_service.trigger_notification(notify_payload)
 
         # 5. Record Workflow Task
+        task_status = n8n_result.get("status", "callback_succeeded")
         task = WorkflowTaskModel(
             work_order_id=work_order.id,
             webhook_url=settings.N8N_WEBHOOK_URL,
             request_payload=notify_payload,
             response_payload=n8n_result,
-            status=n8n_result.get("status", "callback_succeeded")
+            retry_count=n8n_result.get("retry_count", 0),
+            status=task_status,
+            last_error=n8n_result.get("last_error")
         )
+        if task_status == "failed":
+            work_order.status = "NOTIFICATION_FAILED"
         db.add(task)
         await db.commit()
 
